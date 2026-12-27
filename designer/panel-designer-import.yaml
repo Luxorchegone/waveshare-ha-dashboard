@@ -1,0 +1,461 @@
+# Холст LVGL Designer: 820 × 320, горизонтальный. Числа на холсте — примеры.
+esp32:
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+font:
+  # >>> LVGL Designer — managed font items >>>
+  - file: "gfonts://Fira Code"
+    id: fira_code_21
+    size: 21
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Fira Code"
+    id: fira_code_26
+    size: 26
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Fira Code"
+    id: fira_code_28
+    size: 28
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Fira Code"
+    id: fira_code_32
+    size: 32
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file:
+      type: gfonts
+      family: Fira Code
+      weight: 700
+    id: fira_code_36b
+    size: 36
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Fira Code"
+    id: fira_code_42
+    size: 42
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Fira Code"
+    id: fira_code_46
+    size: 46
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file:
+      type: gfonts
+      family: Fira Code
+      weight: 700
+    id: fira_code_46b
+    size: 46
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Fira Code"
+    id: fira_code_78
+    size: 78
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  # <<< end managed font <<<
+
+  # ESPHome применяет Medium после экспорта. Холст Designer показывает Regular.
+  - id: !extend fira_code_15
+    file: "gfonts://Fira Code@500"
+    glyphsets: GF_Cyrillic_Core
+    glyphs: "µμ³₂"
+  - id: !extend fira_code_21
+    file: "gfonts://Fira Code@500"
+    glyphsets: GF_Latin_Kernel
+  - id: !extend fira_code_26
+    file: "gfonts://Fira Code@500"
+    glyphsets: GF_Cyrillic_Core
+    glyphs: "µμ³₂"
+  - id: !extend fira_code_28
+    file: "gfonts://Fira Code@500"
+    glyphsets: GF_Cyrillic_Core
+  - id: !extend fira_code_32
+    file: "gfonts://Fira Code@500"
+    glyphsets: !remove
+    glyphs: "%"
+  - id: !extend fira_code_36b
+    glyphsets: !remove
+    glyphs: "ПрогнзДатчик"
+  - id: !extend fira_code_40
+    file: "gfonts://Fira Code@500"
+    glyphsets: !remove
+    glyphs: "0123456789-,.°—"
+  - id: !extend fira_code_46
+    file: "gfonts://Fira Code@500"
+    glyphsets: !remove
+    glyphs: "0123456789-,°—"
+  - id: !extend fira_code_46b
+    glyphsets: !remove
+    glyphs: "0123456789:-"
+  - id: !extend fira_code_78
+    file: "gfonts://Fira Code@500"
+    glyphsets: !remove
+    glyphs: "0123456789-.°—"
+
+# >>> LVGL Designer - generated from the canvas. >>>
+# This block is regenerated from the canvas - edits here are not preserved.
+lvgl:
+  pages:
+    - id: canvas_1
+      bg_color: 0x000000
+      pad_all: 0
+      scrollbar_mode: "OFF"
+      widgets:
+        - label:
+            id: lv_label_0
+            x: 12
+            y: 6
+            text: "Прогноз"
+            text_color: 0xF4F4F5
+            text_font: fira_code_36b
+
+        - label:
+            id: lv_label_1
+            x: 652
+            y: 5
+            text: "Датчики"
+            text_color: 0xF4F4F5
+            text_font: fira_code_36b
+
+        - label:
+            id: clock_label
+            x: 325
+            y: -1
+            width: 160
+            height: 61
+            text: "15:12"
+            text_color: 0xF4F4F5
+            text_align: RIGHT
+            long_mode: DOT
+            text_font: fira_code_46b
+
+        - obj:
+            id: lv_obj_2
+            x: 0
+            y: 54
+            width: 820
+            height: 3
+            bg_color: 0xA1A1AA
+            border_width: 0
+            radius: 0
+            pad_all: 0
+
+        - obj:
+            id: lv_obj_3
+            x: 414
+            y: 56
+            width: 3
+            height: 264
+            bg_color: 0xA1A1AA
+            border_width: 0
+            radius: 0
+            pad_all: 0
+
+        - label:
+            id: outdoor_label
+            x: 20
+            y: 57
+            width: 188
+            text: "-5°"
+            text_color: 0xF4F4F5
+            long_mode: DOT
+            text_font: fira_code_78
+
+        - label:
+            id: lv_label_4
+            x: 200
+            y: 63
+            width: 200
+            height: 34
+            text: "По ощущениям"
+            text_color: 0xA1A1AA
+            text_font: fira_code_26
+
+        - label:
+            id: feels_label
+            x: 209
+            y: 96
+            width: 187
+            text: "-9°"
+            text_color: 0xF4F4F5
+            long_mode: DOT
+            text_font: fira_code_42
+
+        - label:
+            id: condition_label
+            x: 23
+            y: 148
+            width: 382
+            text: "Пасмурно"
+            text_color: 0xF4F4F5
+            long_mode: DOT
+            text_font: fira_code_28
+
+        - obj:
+            id: lv_obj_5
+            x: 24
+            y: 186
+            width: 368
+            height: 2
+            bg_color: 0xA1A1AA
+            border_width: 0
+            radius: 0
+            pad_all: 0
+
+        - label:
+            id: lv_label_6
+            x: 24
+            y: 197
+            text: "Ветер"
+            text_color: 0xA1A1AA
+            text_font: fira_code_26
+
+        - label:
+            id: wind_label
+            x: 177
+            y: 197
+            width: 215
+            height: 35
+            text: "2,0 м/с · З"
+            text_color: 0xF4F4F5
+            text_align: RIGHT
+            long_mode: DOT
+            text_font: fira_code_26
+
+        - label:
+            id: lv_label_7
+            x: 25
+            y: 232
+            width: 185
+            height: 34
+            text: "До заката"
+            text_color: 0xA1A1AA
+            text_font: fira_code_26
+
+        - label:
+            id: sunset_label
+            x: 209
+            y: 232
+            width: 183
+            height: 35
+            text: "47 мин"
+            text_color: 0xF4F4F5
+            text_align: RIGHT
+            long_mode: DOT
+            text_font: fira_code_26
+
+        - label:
+            id: lv_label_8
+            x: 25
+            y: 267
+            width: 195
+            height: 34
+            text: "До восхода"
+            text_color: 0xA1A1AA
+            text_font: fira_code_26
+
+        - label:
+            id: sunrise_label
+            x: 177
+            y: 267
+            width: 215
+            height: 35
+            text: "17 ч 29 мин"
+            text_color: 0xF4F4F5
+            text_align: RIGHT
+            long_mode: DOT
+            text_font: fira_code_26
+
+        - obj:
+            id: lv_obj_9
+            x: 437
+            y: 186
+            width: 358
+            height: 2
+            bg_color: 0xA1A1AA
+            border_width: 0
+            radius: 0
+            pad_all: 0
+
+        - obj:
+            id: lv_obj_10
+            x: 621
+            y: 84
+            width: 2
+            height: 82
+            bg_color: 0xA1A1AA
+            border_width: 0
+            radius: 0
+            pad_all: 0
+
+        - obj:
+            id: lv_obj_11
+            x: 621
+            y: 200
+            width: 2
+            height: 89
+            bg_color: 0xA1A1AA
+            border_width: 0
+            radius: 0
+            pad_all: 0
+
+        - label:
+            id: lv_label_12
+            x: 437
+            y: 76
+            text: "Температура"
+            text_color: 0xA1A1AA
+            text_font: fira_code_26
+
+        - label:
+            id: room_temperature_label
+            x: 440
+            y: 106
+            width: 170
+            height: 60
+            text: "23,9°"
+            text_color: 0xF4F4F5
+            long_mode: DOT
+            text_font: fira_code_46
+
+        - label:
+            id: lv_label_13
+            x: 634
+            y: 76
+            text: "Влажность"
+            text_color: 0xA1A1AA
+            text_font: fira_code_26
+
+        - obj:
+            id: lv_obj_14
+            x: 634
+            y: 106
+            width: 162
+            height: 60
+            bg_opa: 0%
+            border_width: 0
+            text_color: 0xF4F4F5
+            text_font: fira_code_21
+            pad_all: 0
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_cross: END
+              pad_column: 7
+            widgets:
+              - label:
+                  id: humidity_label
+                  x: 0
+                  y: 0
+                  width: 60
+                  height: 50
+                  text: "46"
+                  text_color: 0xF4F4F5
+                  long_mode: DOT
+                  text_font: fira_code_46
+              - label:
+                  id: lv_label_15
+                  x: 0
+                  y: 0
+                  width: 35
+                  height: 40
+                  text: "%"
+                  text_color: 0xF4F4F5
+                  text_font: fira_code_32
+
+        - label:
+            id: lv_label_16
+            x: 438
+            y: 192
+            text: "VOC"
+            text_color: 0xA1A1AA
+            text_font: fira_code_26
+
+        - obj:
+            id: lv_obj_17
+            x: 438
+            y: 223
+            width: 160
+            height: 52
+            bg_opa: 0%
+            border_width: 0
+            text_color: 0xF4F4F5
+            text_font: fira_code_21
+            pad_all: 0
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_cross: END
+              pad_column: 6
+            widgets:
+              - label:
+                  id: voc_label
+                  x: 0
+                  y: 0
+                  text: "94"
+                  text_color: 0xF4F4F5
+                  long_mode: DOT
+                  text_font: fira_code_46
+              - label:
+                  id: voc_unit_label
+                  x: 0
+                  y: 1
+                  width: 50
+                  height: 30
+                  text: "ppb"
+                  text_color: 0xF4F4F5
+                  long_mode: DOT
+                  text_font: fira_code_26
+                  flex_grow: 1
+
+        - label:
+            id: lv_label_18
+            x: 634
+            y: 191
+            text: "CO₂"
+            text_color: 0xA1A1AA
+            text_font: fira_code_26
+
+        - obj:
+            id: lv_obj_19
+            x: 634
+            y: 224
+            width: 174
+            height: 52
+            bg_opa: 0%
+            border_width: 0
+            text_color: 0xF4F4F5
+            text_font: fira_code_21
+            pad_all: 0
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_cross: END
+              pad_column: 6
+            widgets:
+              - label:
+                  id: co2_label
+                  x: 0
+                  y: 0
+                  width: 115
+                  height: 50
+                  text: "1582"
+                  text_color: 0xF4F4F5
+                  long_mode: DOT
+                  text_font: fira_code_46
+              - label:
+                  id: lv_label_20
+                  x: 0
+                  y: 0
+                  width: 64
+                  height: 35
+                  text: "ppm"
+                  text_color: 0xF4F4F5
+                  text_font: fira_code_26
+                  pad_bottom: 4
+# <<< end LVGL Designer block <<<

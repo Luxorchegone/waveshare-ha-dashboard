@@ -1,0 +1,740 @@
+substitutions:
+  # Укажи реальные entity_id из «Инструменты разработчика → Состояния».
+  weather_entity: weather.zal_yandex_pogoda
+  condition_entity: sensor.zal_yandex_pogoda_condition_yandex
+  sunrise_entity: sensor.zal_yandex_pogoda_next_sunrise
+  sunset_entity: sensor.zal_yandex_pogoda_next_sunset
+  temperature_entity: sensor.aht10_sensor_temperatura
+  humidity_entity: sensor.aht10_sensor_vlazhnost
+  voc_entity: sensor.air_quality_sensor_voc_index
+  co2_entity: sensor.air_quality_sensor_co2
+  backlight_step_transition_ms: 300
+  auto_backlight_transition_ms: 4000
+  panel_transition_ms: 2000
+  panel_dark_background: '0x000000'
+  panel_dark_primary: '0xF4F4F5'
+  panel_dark_caption: '0xA1A1AA'
+  panel_dark_divider: '0xA1A1AA'
+  panel_light_background: '0xF4F4F5'
+  panel_light_primary: '0x18181B'
+  panel_light_caption: '0x52525B'
+  panel_light_divider: '0x71717A'
+
+esphome:
+  name: waveshare-ha-panel
+  friendly_name: Waveshare HA Panel
+  min_version: 2026.11.0
+  includes:
+    - panel_helpers.h
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          // LCD CS использует GPIO0 только при инициализации ST7701.
+          gpio_set_direction(GPIO_NUM_0, GPIO_MODE_INPUT);
+          gpio_set_pull_mode(GPIO_NUM_0, GPIO_PULLUP_ONLY);
+          id(boot_key).publish_state(false);
+      - script.execute:
+          id: apply_backlight
+          transition_ms: ${backlight_step_transition_ms}
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      # Код и константы доступны из PSRAM во время операций с flash.
+      CONFIG_SPIRAM_XIP_FROM_PSRAM: "y"
+      # Размер линии кэша, рекомендованный для RGB bounce buffers.
+      CONFIG_ESP32S3_DATA_CACHE_LINE_64B: "y"
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret waveshare_panel_api_key
+  reboot_timeout: 0s
+
+ota:
+  - platform: esphome
+    encryption:
+
+time:
+  - platform: homeassistant
+    id: panel_time
+    update_interval: 15min
+    on_time_sync:
+      - script.execute: refresh_time
+    on_time:
+      - seconds: 0
+        then:
+          - script.execute: refresh_time
+
+script:
+  - id: refresh_time
+    then:
+      - lambda: |-
+          const auto now = id(panel_time).now();
+          static bool daylight = false;  // При запуске тема тёмная.
+          const bool day = now.hour >= 8 && now.hour < 22;
+          if (now.is_valid() && day != daylight) {
+            daylight = day;
+            id(apply_panel_theme).execute(day);
+          }
+      - lvgl.label.update:
+          id: clock_label
+          text: !lambda |-
+            auto now = id(panel_time).now();
+            return now.is_valid() ? now.strftime("%H:%M") : std::string("--:--");
+      - script.execute: refresh_sunrise
+      - script.execute: refresh_sunset
+  - id: refresh_sunrise
+    then:
+      - lvgl.label.update:
+          id: sunrise_label
+          text: !lambda return waveshare_panel::countdown(id(next_sunrise).state, id(panel_time).now());
+  - id: refresh_sunset
+    then:
+      - lvgl.label.update:
+          id: sunset_label
+          text: !lambda return waveshare_panel::countdown(id(next_sunset).state, id(panel_time).now());
+  - id: refresh_wind
+    then:
+      - lvgl.label.update:
+          id: wind_label
+          text: !lambda |-
+            const float speed = id(wind_speed).state;
+            const float bearing = id(wind_bearing).state;
+            const auto &unit = id(wind_unit).state;
+            static constexpr struct {
+              const char *unit;
+              float to_meters_per_second;
+            } conversions[] = {
+                {"m/s", 1.0f}, {"km/h", 1.0f / 3.6f}, {"mph", 0.44704f},
+                {"kn", 1852.0f / 3600.0f}, {"ft/s", 0.3048f},
+            };
+            for (const auto &conversion : conversions)
+              if (unit == conversion.unit)
+                return waveshare_panel::wind(speed * conversion.to_meters_per_second, bearing, "m/s");
+            if (unit == "Beaufort")
+              return waveshare_panel::wind(0.836f * speed * std::sqrt(speed), bearing, "m/s");
+            return std::string(waveshare_panel::MISSING);
+  - id: apply_panel_theme
+    parameters:
+      daylight: bool
+    then:
+      - lambda: |-
+          static int32_t light_mix = LV_OPA_TRANSP;
+          static const auto apply_colors = [](void *state, int32_t mix) {
+            *static_cast<int32_t *>(state) = mix;
+            const auto blend = [mix](uint32_t dark, uint32_t light) {
+              return lv_color_mix(lv_color_hex(light), lv_color_hex(dark), mix);
+            };
+            lv_style_set_bg_color(id(panel_background), blend(${panel_dark_background}, ${panel_light_background}));
+            lv_style_set_text_color(id(panel_primary), blend(${panel_dark_primary}, ${panel_light_primary}));
+            lv_style_set_text_color(id(panel_caption), blend(${panel_dark_caption}, ${panel_light_caption}));
+            lv_style_set_bg_color(id(panel_divider), blend(${panel_dark_divider}, ${panel_light_divider}));
+            // Обновляем экран один раз после смены всех общих стилей.
+            lv_obj_report_style_change(nullptr);
+          };
+
+          const int32_t target = daylight ? LV_OPA_COVER : LV_OPA_TRANSP;
+          lv_anim_delete(&light_mix, apply_colors);
+          if (light_mix == target)
+            return;
+
+          lv_anim_t animation;
+          lv_anim_init(&animation);
+          lv_anim_set_var(&animation, &light_mix);
+          lv_anim_set_exec_cb(&animation, apply_colors);
+          lv_anim_set_values(&animation, light_mix, target);
+          lv_anim_set_duration(&animation, ${panel_transition_ms});
+          lv_anim_set_path_cb(&animation, lv_anim_path_ease_in_out);
+          lv_anim_start(&animation);
+  - id: apply_backlight
+    parameters:
+      transition_ms: int
+    then:
+      - lambda: |-
+          const float lightness = waveshare_panel::backlight.lightness();
+          auto call = id(panel_backlight).make_call();
+          call.set_state(lightness > 0);
+          call.set_transition_length(transition_ms);
+          if (lightness > 0)
+            call.set_brightness(lightness);
+          call.perform();
+          ESP_LOGD("panel_backlight", "Brightness: %.1f%%", 100.f * waveshare_panel::AutoBacklight::pwm(lightness));
+
+i2c:
+  sda: GPIO15
+  scl: GPIO7
+  frequency: 100kHz
+
+spi:
+  clk_pin: GPIO2
+  mosi_pin: GPIO1
+
+display:
+  - platform: mipi_rgb
+    id: panel_display
+    model: WAVESHARE-3.16-320X820
+    # Снижает нагрузку на RGB DMA при чтении кадров из PSRAM.
+    pclk_frequency: 16MHz
+    auto_clear_enabled: false
+    update_interval: never
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin:
+      number: GPIO6
+      inverted: true
+    # Как в примере Waveshare для LCD-3.16. ШИМ через RC-фильтр управляет входом FB драйвера AP3032.
+    frequency: 50kHz
+  - platform: template
+    type: float
+    id: perceptual_backlight
+    write_action:
+      - lambda: id(backlight_pwm).set_level(waveshare_panel::AutoBacklight::pwm(state));
+
+light:
+  - platform: monochromatic
+    id: panel_backlight
+    output: perceptual_backlight
+    internal: true
+    gamma_correct: 1.0
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 0s
+
+binary_sensor:
+  - platform: template
+    id: boot_key
+    internal: true
+    filters:
+      - delayed_on_off: 40ms
+    on_press:
+      - lambda: waveshare_panel::backlight.toggle();
+      - script.execute:
+          id: apply_backlight
+          transition_ms: ${backlight_step_transition_ms}
+
+interval:
+  - interval: 20ms
+    then:
+      - lambda: id(boot_key).publish_state(gpio_get_level(GPIO_NUM_0) == 0);
+
+sensor:
+  - platform: veml7700
+    address: 0x10
+    # В темноте автоматический подбор диапазона занимает больше 3 секунд.
+    auto_mode: false
+    gain: 1x
+    integration_time: 100ms
+    update_interval: 3s
+    ambient_light:
+      name: "Panel illuminance"
+      id: panel_illuminance
+      internal: true
+      on_value:
+        - logger.log:
+            level: INFO
+            tag: panel_lux
+            format: "VEML7700: %.2f lx"
+            args: ['x']
+        - lambda: |-
+            if (waveshare_panel::backlight.update(x))
+              id(apply_backlight).execute(${auto_backlight_transition_ms});
+
+  - platform: homeassistant
+    id: outside_temperature
+    entity_id: ${weather_entity}
+    attribute: temperature
+    internal: true
+    on_value:
+      - lvgl.label.update:
+          id: outdoor_label
+          text: !lambda return waveshare_panel::measurement(x, 0, "°");
+  - platform: homeassistant
+    id: feels_like_temperature
+    entity_id: ${weather_entity}
+    attribute: apparent_temperature
+    internal: true
+    on_value:
+      - lvgl.label.update:
+          id: feels_label
+          text: !lambda return waveshare_panel::measurement(x, 0, "°");
+  - platform: homeassistant
+    id: wind_speed
+    entity_id: ${weather_entity}
+    attribute: wind_speed
+    internal: true
+    on_value:
+      - script.execute: refresh_wind
+  - platform: homeassistant
+    id: wind_bearing
+    entity_id: ${weather_entity}
+    attribute: wind_bearing
+    internal: true
+    on_value:
+      - script.execute: refresh_wind
+  - platform: homeassistant
+    id: room_temperature
+    entity_id: ${temperature_entity}
+    internal: true
+    on_value:
+      - lvgl.label.update:
+          id: room_temperature_label
+          text: !lambda return waveshare_panel::measurement(x, 1, "°");
+  - platform: homeassistant
+    id: room_humidity
+    entity_id: ${humidity_entity}
+    internal: true
+    on_value:
+      - lvgl.label.update:
+          id: humidity_label
+          text: !lambda return waveshare_panel::measurement(x, 0);
+  - platform: homeassistant
+    id: room_voc
+    entity_id: ${voc_entity}
+    internal: true
+    on_value:
+      - lvgl.label.update:
+          id: voc_label
+          text: !lambda |-
+            const auto value = waveshare_panel::voc_measurement(x);
+            // Пять знаков в шрифте 46 px не оставляют места для ppb.
+            const bool compact = value.size() > 4;
+            const auto *font = compact ? id(fira_code_40) : id(fira_code_46);
+            lv_obj_set_style_text_font(id(voc_label), font->get_lv_font(), LV_PART_MAIN);
+            lv_obj_set_height(id(voc_label), compact ? 50 : 56);
+            return value;
+  - platform: homeassistant
+    id: room_co2
+    entity_id: ${co2_entity}
+    internal: true
+    on_value:
+      - lvgl.label.update:
+          id: co2_label
+          text: !lambda return waveshare_panel::measurement(x, 0);
+
+text_sensor:
+  - platform: homeassistant
+    id: condition_yandex
+    entity_id: ${condition_entity}
+    internal: true
+    on_value:
+      - lvgl.label.update:
+          id: condition_label
+          text: !lambda return waveshare_panel::yandex_condition(x);
+  - platform: homeassistant
+    id: next_sunrise
+    entity_id: ${sunrise_entity}
+    internal: true
+    on_value:
+      - script.execute: refresh_sunrise
+  - platform: homeassistant
+    id: next_sunset
+    entity_id: ${sunset_entity}
+    internal: true
+    on_value:
+      - script.execute: refresh_sunset
+  - platform: homeassistant
+    id: wind_unit
+    entity_id: ${weather_entity}
+    attribute: wind_speed_unit
+    internal: true
+    on_value:
+      - script.execute: refresh_wind
+
+font:
+  - file: "gfonts://Fira Code@500"
+    id: fira_code_21
+    size: 21
+    bpp: 4
+    glyphsets: [GF_Latin_Kernel]
+  - file: "gfonts://Fira Code@500"
+    id: fira_code_26
+    size: 26
+    bpp: 4
+    glyphsets: [GF_Cyrillic_Core]
+    glyphs: "µμ³₂"
+  - file: "gfonts://Fira Code@500"
+    id: fira_code_28
+    size: 28
+    bpp: 4
+    glyphsets: [GF_Cyrillic_Core]
+  - file: "gfonts://Fira Code@500"
+    id: fira_code_32
+    size: 32
+    bpp: 4
+    glyphsets: []
+    glyphs: "%"
+  - file: "gfonts://Fira Code@700"
+    id: fira_code_36b
+    size: 36
+    bpp: 4
+    glyphsets: []
+    glyphs: "ПрогнзДатчик"
+  - file: "gfonts://Fira Code@500"
+    id: fira_code_40
+    size: 40
+    bpp: 4
+    glyphsets: []
+    glyphs: "0123456789-,.°—"
+  - file: "gfonts://Fira Code@500"
+    id: fira_code_42
+    size: 42
+    bpp: 4
+    glyphsets: []
+    glyphs: "0123456789-°—"
+  - file: "gfonts://Fira Code@500"
+    id: fira_code_46
+    size: 46
+    bpp: 4
+    glyphsets: []
+    glyphs: "0123456789-,°—"
+  - file: "gfonts://Fira Code@700"
+    id: fira_code_46b
+    size: 46
+    bpp: 4
+    glyphsets: []
+    glyphs: "0123456789:-"
+  - file: "gfonts://Fira Code@500"
+    id: fira_code_78
+    size: 78
+    bpp: 4
+    glyphsets: []
+    glyphs: "0123456789-.°—"
+
+lvgl:
+  displays: [panel_display]
+  rotation: 270
+  buffer_size: 25%
+  scrollbar_mode: "OFF"
+  text_font: fira_code_21
+  styles: [panel_background, panel_primary]
+  style_definitions:
+    - id: panel_background
+      bg_color: ${panel_dark_background}
+      bg_opa: COVER
+    - id: panel_primary
+      text_color: ${panel_dark_primary}
+    - id: panel_caption
+      text_color: ${panel_dark_caption}
+    - id: panel_divider
+      bg_color: ${panel_dark_divider}
+      bg_opa: COVER
+  widgets:
+    # Заголовки и часы.
+    - label:
+        x: 12
+        y: 6
+        text: "Прогноз"
+        styles: [panel_primary]
+        text_font: fira_code_36b
+    - label:
+        x: 652
+        y: 5
+        text: "Датчики"
+        styles: [panel_primary]
+        text_font: fira_code_36b
+    - label:
+        id: clock_label
+        x: 325
+        y: -1
+        width: 160
+        height: 61
+        text: "--:--"
+        styles: [panel_primary]
+        text_align: RIGHT
+        long_mode: DOT
+        text_font: fira_code_46b
+    - obj:
+        x: 0
+        y: 54
+        width: 820
+        height: 3
+        styles: [panel_divider]
+        border_width: 0
+        radius: 0
+        pad_all: 0
+        scrollable: false
+    - obj:
+        x: 414
+        y: 56
+        width: 3
+        height: 264
+        styles: [panel_divider]
+        border_width: 0
+        radius: 0
+        pad_all: 0
+        scrollable: false
+    # Погода.
+    - label:
+        id: outdoor_label
+        x: 20
+        y: 57
+        width: 188
+        text: "—"
+        styles: [panel_primary]
+        long_mode: DOT
+        text_font: fira_code_78
+    - label:
+        x: 200
+        y: 63
+        width: 200
+        height: 34
+        text: "По ощущениям"
+        styles: [panel_caption]
+        text_font: fira_code_26
+    - label:
+        id: feels_label
+        x: 209
+        y: 96
+        width: 187
+        text: "—"
+        styles: [panel_primary]
+        long_mode: DOT
+        text_font: fira_code_42
+    - label:
+        id: condition_label
+        x: 23
+        y: 148
+        width: 382
+        text: "—"
+        styles: [panel_primary]
+        long_mode: DOT
+        text_font: fira_code_28
+    - obj:
+        x: 24
+        y: 186
+        width: 368
+        height: 2
+        styles: [panel_divider]
+        border_width: 0
+        radius: 0
+        pad_all: 0
+        scrollable: false
+    - label:
+        x: 24
+        y: 197
+        text: "Ветер"
+        styles: [panel_caption]
+        text_font: fira_code_26
+    - label:
+        id: wind_label
+        x: 177
+        y: 197
+        width: 215
+        height: 35
+        text: "—"
+        styles: [panel_primary]
+        text_align: RIGHT
+        long_mode: DOT
+        text_font: fira_code_26
+    - label:
+        x: 25
+        y: 232
+        width: 185
+        height: 34
+        text: "До заката"
+        styles: [panel_caption]
+        text_font: fira_code_26
+    - label:
+        id: sunset_label
+        x: 209
+        y: 232
+        width: 183
+        height: 35
+        text: "—"
+        styles: [panel_primary]
+        text_align: RIGHT
+        long_mode: DOT
+        text_font: fira_code_26
+    - label:
+        x: 25
+        y: 267
+        width: 195
+        height: 34
+        text: "До восхода"
+        styles: [panel_caption]
+        text_font: fira_code_26
+    - label:
+        id: sunrise_label
+        x: 177
+        y: 267
+        width: 215
+        height: 35
+        text: "—"
+        styles: [panel_primary]
+        text_align: RIGHT
+        long_mode: DOT
+        text_font: fira_code_26
+    # Комнатные датчики.
+    - obj:
+        x: 437
+        y: 186
+        width: 358
+        height: 2
+        styles: [panel_divider]
+        border_width: 0
+        radius: 0
+        pad_all: 0
+        scrollable: false
+    - obj:
+        x: 621
+        y: 84
+        width: 2
+        height: 82
+        styles: [panel_divider]
+        border_width: 0
+        radius: 0
+        pad_all: 0
+        scrollable: false
+    - obj:
+        x: 621
+        y: 200
+        width: 2
+        height: 89
+        styles: [panel_divider]
+        border_width: 0
+        radius: 0
+        pad_all: 0
+        scrollable: false
+    - label:
+        x: 437
+        y: 76
+        text: "Температура"
+        styles: [panel_caption]
+        text_font: fira_code_26
+    - label:
+        id: room_temperature_label
+        x: 440
+        y: 106
+        width: 170
+        height: 60
+        text: "—"
+        styles: [panel_primary]
+        long_mode: DOT
+        text_font: fira_code_46
+    - label:
+        x: 634
+        y: 76
+        text: "Влажность"
+        styles: [panel_caption]
+        text_font: fira_code_26
+    - obj:
+        x: 634
+        y: 106
+        width: 162
+        height: 60
+        bg_opa: 0%
+        border_width: 0
+        styles: [panel_primary]
+        text_font: fira_code_21
+        pad_all: 0
+        scrollable: false
+        layout:
+          type: FLEX
+          flex_flow: ROW
+          flex_align_cross: END
+          pad_column: 7
+        widgets:
+          - label:
+              id: humidity_label
+              min_width: 60
+              max_width: 116
+              height: 60
+              text: "—"
+              styles: [panel_primary]
+              long_mode: DOT
+              text_font: fira_code_46
+          - label:
+              width: 35
+              height: 46
+              text: "%"
+              styles: [panel_primary]
+              text_font: fira_code_32
+    - label:
+        x: 438
+        y: 192
+        text: "VOC"
+        styles: [panel_caption]
+        text_font: fira_code_26
+    - obj:
+        x: 438
+        y: 223
+        width: 174
+        height: 58
+        bg_opa: 0%
+        border_width: 0
+        styles: [panel_primary]
+        text_font: fira_code_21
+        pad_all: 0
+        scrollable: false
+        layout: &air_quality_measurement_row
+          type: FLEX
+          flex_flow: ROW
+          flex_align_cross: END
+          pad_column: 6
+        widgets:
+          - label:
+              id: voc_label
+              height: 56
+              text: "—"
+              styles: [panel_primary]
+              long_mode: DOT
+              text_font: fira_code_46
+              max_width: 120
+          - label:
+              id: voc_unit_label
+              y: 1
+              height: 36
+              text: "ppb"
+              styles: [panel_primary]
+              long_mode: DOT
+              text_font: fira_code_26
+              flex_grow: 1
+    - label:
+        x: 634
+        y: 191
+        text: "CO₂"
+        styles: [panel_caption]
+        text_font: fira_code_26
+    - obj:
+        x: 634
+        y: 224
+        width: 174
+        height: 52
+        bg_opa: 0%
+        border_width: 0
+        styles: [panel_primary]
+        text_font: fira_code_21
+        pad_all: 0
+        scrollable: false
+        layout: *air_quality_measurement_row
+        widgets:
+          - label:
+              id: co2_label
+              width: 115
+              height: 50
+              text: "—"
+              styles: [panel_primary]
+              long_mode: DOT
+              text_font: fira_code_46
+          - label:
+              height: 35
+              text: "ppm"
+              styles: [panel_primary]
+              text_font: fira_code_26
+              pad_bottom: 4
